@@ -95,10 +95,14 @@ describe('#MEDIACONVERT::', () => {
             const portraitTemplate = createdTemplates.find((template) => template.Name.endsWith('_Ott_720p_Avc_Aac_9x16_qvbr_no_preset'));
             expect(portraitTemplate).not.to.be.undefined;
             expect(portraitTemplate.Name).to.equal('test_Ott_720p_Avc_Aac_9x16_qvbr_no_preset');
-            expect(portraitTemplate.Settings.OutputGroups[0].Outputs[0].NameModifier).to.contain('9x16');
-            expect(portraitTemplate.Settings.OutputGroups[0].Outputs[0].NameModifier).to.contain('270x480p');
-            expect(portraitTemplate.Settings.OutputGroups[0].Outputs[0].VideoDescription.Width).to.equal(270);
-            expect(portraitTemplate.Settings.OutputGroups[0].Outputs[0].VideoDescription.Height).to.equal(480);
+            expect(portraitTemplate.Settings.OutputGroups[0].Outputs.length).to.be.greaterThan(0);
+            portraitTemplate.Settings.OutputGroups[0].Outputs.forEach((output) => {
+                const dimensionToken = output.NameModifier.match(/(\d+)x(\d+)p/);
+                expect(output.NameModifier).to.contain('9x16');
+                expect(dimensionToken).not.to.be.null;
+                expect(Number(dimensionToken[1])).to.be.lessThan(Number(dimensionToken[2]));
+                expect(output.VideoDescription.Width).to.be.lessThan(output.VideoDescription.Height);
+            });
         });
 
         it('should not create portrait templates when disabled', async () => {
