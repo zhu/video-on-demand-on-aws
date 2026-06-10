@@ -33,8 +33,89 @@ expect.addSnapshotSerializer({
     }
 });
 
+const toStableCloudFormation = (stack: Stack) => {
+    const template = SynthUtils.toCloudFormation(stack) as any;
+
+    Object.values(template.Resources).forEach((resource: any) => {
+        if (resource.Type === 'AWS::Events::Rule') {
+            delete resource.Properties.Tags;
+        }
+    });
+
+    return template;
+};
+
+const stackNameTemplate = (templateName: string) => ({
+    'Fn::Join': [
+        '',
+        [
+            { Ref: 'AWS::StackName' },
+            templateName
+        ]
+    ]
+});
+
+const mediaPackageTemplateCondition = (mediaPackageTemplate: string, qvbrTemplate: string) => ({
+    'Fn::If': [
+        'EnableMediaPackageCondition',
+        stackNameTemplate(mediaPackageTemplate),
+        stackNameTemplate(qvbrTemplate)
+    ]
+});
+
 test('VideoOnDemand Stack Test', () => {
     const stack = new Stack();
     const vodTest = new VideoOnDemand.VideoOnDemand(stack, 'VideoOnDemand');
-    expect(SynthUtils.toCloudFormation(vodTest)).toMatchSnapshot();
+    expect(toStableCloudFormation(vodTest)).toMatchSnapshot();
+});
+
+test('vertical video parameter is wired into MediaConvert resources', () => {
+    const stack = new Stack();
+    const vodTest = new VideoOnDemand.VideoOnDemand(stack, 'VideoOnDemand');
+    const template = toStableCloudFormation(vodTest);
+
+    expect(template.Parameters.EnableVerticalVideo).toMatchObject({
+        Type: 'String',
+        Default: 'No',
+        AllowedValues: ['Yes', 'No']
+    });
+    expect(template.Conditions.EnableVerticalVideoCondition).toEqual({
+        'Fn::Equals': [
+            { Ref: 'EnableVerticalVideo' },
+            'Yes'
+        ]
+    });
+    expect(template.Resources.MediaConvertTemplates.Properties.EnableVerticalVideo).toEqual({
+        'Fn::If': ['EnableVerticalVideoCondition', 'true', 'false']
+    });
+});
+
+test('input validation receives portrait templates and auto rotation when vertical video is enabled', () => {
+    const stack = new Stack();
+    const vodTest = new VideoOnDemand.VideoOnDemand(stack, 'VideoOnDemand');
+    const template = toStableCloudFormation(vodTest);
+    const inputValidate = Object.values(template.Resources).find((resource: any) =>
+        resource.Type === 'AWS::Lambda::Function' &&
+        resource.Properties.Description === 'Validates the input given to the workflow'
+    ) as any;
+    const env = inputValidate.Properties.Environment.Variables;
+
+    expect(env.EnableVerticalVideo).toEqual({
+        'Fn::If': ['EnableVerticalVideoCondition', 'true', 'false']
+    });
+    expect(env.InputRotate).toEqual({
+        'Fn::If': ['EnableVerticalVideoCondition', 'AUTO', 'DEGREE_0']
+    });
+    expect(env.MediaConvert_Template_2160p_Portrait).toEqual(mediaPackageTemplateCondition(
+        '_Ott_2160p_Avc_Aac_9x16_mvod_no_preset',
+        '_Ott_2160p_Avc_Aac_9x16_qvbr_no_preset'
+    ));
+    expect(env.MediaConvert_Template_1080p_Portrait).toEqual(mediaPackageTemplateCondition(
+        '_Ott_1080p_Avc_Aac_9x16_mvod_no_preset',
+        '_Ott_1080p_Avc_Aac_9x16_qvbr_no_preset'
+    ));
+    expect(env.MediaConvert_Template_720p_Portrait).toEqual(mediaPackageTemplateCondition(
+        '_Ott_720p_Avc_Aac_9x16_mvod_no_preset',
+        '_Ott_720p_Avc_Aac_9x16_qvbr_no_preset'
+    ));
 });

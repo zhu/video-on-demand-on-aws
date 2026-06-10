@@ -58,6 +58,10 @@ input-validate lambda function (which is the first step in the ingest process).
 * **MediaConvert_Template_2160p:**	The name of the UHD template in MediaConvert
 * **MediaConvert_Template_1080p:**	The name of the HD template in MediaConvert
 * **MediaConvert_Template_720p:**	The name of the SD template in MediaConvert
+* **MediaConvert_Template_2160p_Portrait:**	The name of the UHD portrait template in MediaConvert
+* **MediaConvert_Template_1080p_Portrait:**	The name of the HD portrait template in MediaConvert
+* **MediaConvert_Template_720p_Portrait:**	The name of the SD portrait template in MediaConvert
+* **EnableVerticalVideo:**	If enabled, portrait videos are auto-rotated and processed with portrait templates
 * **Source:**	The name of the source S3 bucket
 * **WorkflowName:**	Used to tag all of the MediaConvert encoding jobs
 * **acceleratedTranscoding** Enabled Accelerated Transcoding in MediaConvert. options include
@@ -108,6 +112,9 @@ in the metadata file.
     "jobTemplate_2160p": "string",
     "jobTemplate_1080p": "string",
     "jobTemplate_720p": "string",
+    "jobTemplate_2160p_portrait": "string",
+    "jobTemplate_1080p_portrait": "string",
+    "jobTemplate_720p_portrait": "string",
     "jobTemplate": "custom-job-template",
     "inputRotate": "DEGREE_0|DEGREES_90|DEGREES_180|DEGREES_270|AUTO",
     "captions": {
@@ -132,6 +139,13 @@ By default, the profiler step in the process step function will check the source
 set the parameter "jobTemplate" to one of the
 available templates. This variable is then passed to the encoding step which submits a job to
 AWS Elemental MediaConvert.
+When the **EnableVerticalVideo** deployment parameter is set to **Yes**, the guidance also creates
+portrait variants of the default 2160p, 1080p, and 720p templates. The input validation step sets
+MediaConvert input rotation to **AUTO**, and the profiler uses MediaInfo rotation metadata to
+determine the display orientation. Portrait sources are matched to the nearest portrait profile and
+frame capture dimensions are set as portrait dimensions, for example 1080x1920 instead of
+1920x1080. When **EnableVerticalVideo** is **No**, the workflow keeps the existing landscape
+template and rotation behavior.
 To customize the encoding templates used by the guidance you can either
 replace the existing templates or you can use the source metadata version of
 the workflow and define the jobTemplate as part of the source metadata file.

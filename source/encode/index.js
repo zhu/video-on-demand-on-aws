@@ -96,10 +96,10 @@ const getFrameGroup = (event, outputPath) => ({
             ColorMetadata: 'INSERT',
             AfdSignaling: 'NONE',
             Sharpness: 100,
-            Height: event.frameHeight,
+            Height: event.frameCaptureHeight,
             RespondToAfd: 'NONE',
             TimecodeInsertion: 'DISABLED',
-            Width: event.frameWidth,
+            Width: event.frameCaptureWidth,
             ScalingBehavior: 'DEFAULT',
             AntiAlias: 'ENABLED',
             CodecSettings: {

@@ -27,6 +27,14 @@ exports[`VideoOnDemand Stack Test 1`] = `
         Yes,
       ],
     },
+    EnableVerticalVideoCondition: {
+      Fn::Equals: [
+        {
+          Ref: EnableVerticalVideo,
+        },
+        Yes,
+      ],
+    },
     FrameCaptureCondition: {
       Fn::Equals: [
         {
@@ -65,6 +73,7 @@ exports[`VideoOnDemand Stack Test 1`] = `
           },
           Parameters: [
             FrameCapture,
+            EnableVerticalVideo,
             AcceleratedTranscoding,
           ],
         },
@@ -92,6 +101,9 @@ exports[`VideoOnDemand Stack Test 1`] = `
         },
         EnableSqs: {
           default: Enable SQS Messaging,
+        },
+        EnableVerticalVideo: {
+          default: Enable Vertical Video,
         },
         FrameCapture: {
           default: Enable Frame Capture,
@@ -314,6 +326,15 @@ exports[`VideoOnDemand Stack Test 1`] = `
       Description: Publish the workflow results to an SQS queue to injest upstream,
       Type: String,
     },
+    EnableVerticalVideo: {
+      AllowedValues: [
+        Yes,
+        No,
+      ],
+      Default: No,
+      Description: If enabled, portrait videos are auto-rotated and processed with portrait MediaConvert templates,
+      Type: String,
+    },
     FrameCapture: {
       AllowedValues: [
         Yes,
@@ -349,6 +370,9 @@ exports[`VideoOnDemand Stack Test 1`] = `
       Properties: {
         EnableMediaPackage: {
           Ref: EnableMediaPackage,
+        },
+        EnableVerticalVideo: {
+          Ref: EnableVerticalVideo,
         },
         FrameCapture: {
           Ref: FrameCapture,
@@ -2300,6 +2324,13 @@ exports[`VideoOnDemand Stack Test 1`] = `
                 false,
               ],
             },
+            EnableVerticalVideo: {
+              Fn::If: [
+                EnableVerticalVideoCondition,
+                true,
+                false,
+              ],
+            },
             ErrorHandler: {
               Fn::GetAtt: [
                 ErrorHandlerLambdaFC10367C,
@@ -2313,7 +2344,13 @@ exports[`VideoOnDemand Stack Test 1`] = `
                 false,
               ],
             },
-            InputRotate: DEGREE_0,
+            InputRotate: {
+              Fn::If: [
+                EnableVerticalVideoCondition,
+                AUTO,
+                DEGREE_0,
+              ],
+            },
             MediaConvert_Template_1080p: {
               Fn::If: [
                 EnableMediaPackageCondition,
@@ -2336,6 +2373,33 @@ exports[`VideoOnDemand Stack Test 1`] = `
                         Ref: AWS::StackName,
                       },
                       _Ott_1080p_Avc_Aac_16x9_qvbr_no_preset,
+                    ],
+                  ],
+                },
+              ],
+            },
+            MediaConvert_Template_1080p_Portrait: {
+              Fn::If: [
+                EnableMediaPackageCondition,
+                {
+                  Fn::Join: [
+                    ,
+                    [
+                      {
+                        Ref: AWS::StackName,
+                      },
+                      _Ott_1080p_Avc_Aac_9x16_mvod_no_preset,
+                    ],
+                  ],
+                },
+                {
+                  Fn::Join: [
+                    ,
+                    [
+                      {
+                        Ref: AWS::StackName,
+                      },
+                      _Ott_1080p_Avc_Aac_9x16_qvbr_no_preset,
                     ],
                   ],
                 },
@@ -2368,6 +2432,33 @@ exports[`VideoOnDemand Stack Test 1`] = `
                 },
               ],
             },
+            MediaConvert_Template_2160p_Portrait: {
+              Fn::If: [
+                EnableMediaPackageCondition,
+                {
+                  Fn::Join: [
+                    ,
+                    [
+                      {
+                        Ref: AWS::StackName,
+                      },
+                      _Ott_2160p_Avc_Aac_9x16_mvod_no_preset,
+                    ],
+                  ],
+                },
+                {
+                  Fn::Join: [
+                    ,
+                    [
+                      {
+                        Ref: AWS::StackName,
+                      },
+                      _Ott_2160p_Avc_Aac_9x16_qvbr_no_preset,
+                    ],
+                  ],
+                },
+              ],
+            },
             MediaConvert_Template_720p: {
               Fn::If: [
                 EnableMediaPackageCondition,
@@ -2390,6 +2481,33 @@ exports[`VideoOnDemand Stack Test 1`] = `
                         Ref: AWS::StackName,
                       },
                       _Ott_720p_Avc_Aac_16x9_qvbr_no_preset,
+                    ],
+                  ],
+                },
+              ],
+            },
+            MediaConvert_Template_720p_Portrait: {
+              Fn::If: [
+                EnableMediaPackageCondition,
+                {
+                  Fn::Join: [
+                    ,
+                    [
+                      {
+                        Ref: AWS::StackName,
+                      },
+                      _Ott_720p_Avc_Aac_9x16_mvod_no_preset,
+                    ],
+                  ],
+                },
+                {
+                  Fn::Join: [
+                    ,
+                    [
+                      {
+                        Ref: AWS::StackName,
+                      },
+                      _Ott_720p_Avc_Aac_9x16_qvbr_no_preset,
                     ],
                   ],
                 },
@@ -2825,6 +2943,13 @@ exports[`VideoOnDemand Stack Test 1`] = `
           ],
         },
         EnableNewTemplates: true,
+        EnableVerticalVideo: {
+          Fn::If: [
+            EnableVerticalVideoCondition,
+            true,
+            false,
+          ],
+        },
         EndPoint: {
           Fn::GetAtt: [
             MediaConvertEndPoint,

@@ -15,6 +15,48 @@ const { DynamoDBDocument } = require("@aws-sdk/lib-dynamodb");
 const { DynamoDBClient } = require("@aws-sdk/client-dynamodb");
 const error = require('./lib/error.js');
 
+const profiles = [2160, 1080, 720];
+const landscapeWidths = {
+    '2160': 3840,
+    '1080': 1920,
+    '720': 1280
+};
+
+const getNearestProfile = (dimension) => {
+    let encodeProfile = profiles[0];
+    let lastProfile = Math.abs(dimension - encodeProfile);
+
+    for (const p of profiles.slice(1)) {
+        const profile = Math.abs(dimension - p);
+        if (profile > lastProfile) {
+            break;
+        }
+
+        encodeProfile = p;
+        lastProfile = profile;
+    }
+
+    return encodeProfile;
+};
+
+const getDisplayDimensions = (video) => {
+    const rotation = video.rotation || 0;
+    const normalizedRotation = ((rotation % 360) + 360) % 360;
+    const shouldSwapDimensions = normalizedRotation === 90 || normalizedRotation === 270;
+
+    if (shouldSwapDimensions) {
+        return {
+            height: video.width,
+            width: video.height
+        };
+    }
+
+    return {
+        height: video.height,
+        width: video.width
+    };
+};
+
 exports.handler = async (event) => {
     console.log(`REQUEST:: ${JSON.stringify(event, null, 2)}`);
 
@@ -38,37 +80,22 @@ exports.handler = async (event) => {
             event[key] = data.Item[key];
         });
 
-        let mediaInfo = JSON.parse(event.srcMediainfo);
-        event.srcHeight = mediaInfo.video[0].height;
-        event.srcWidth = mediaInfo.video[0].width;
+        const mediaInfo = JSON.parse(event.srcMediainfo);
+        const video = mediaInfo.video[0];
+        event.srcHeight = video.height;
+        event.srcWidth = video.width;
 
-        // Determine encoding by matching the srcHeight to the nearest profile.
-        const profiles = [2160, 1080, 720];
-        let lastProfile;
-        let encodeProfile;
-
-        profiles.some(p => {
-            let profile = Math.abs(event.srcHeight - p);
-            if (profile > lastProfile) {
-                return true;
-            }
-
-            encodeProfile = p;
-            lastProfile = profile;
-        });
+        const displayDimensions = getDisplayDimensions(video);
+        const isPortrait = event.enableVerticalVideo === true && displayDimensions.height > displayDimensions.width;
+        const profileDimension = isPortrait ? displayDimensions.width : displayDimensions.height;
+        const encodeProfile = getNearestProfile(profileDimension);
 
         event.encodingProfile = encodeProfile;
 
         if (event.frameCapture) {
             // Match Height x Width with the encoding profile.
-            const ratios = {
-                '2160': 3840,
-                '1080': 1920,
-                '720': 1280
-            };
-
-            event.frameCaptureHeight = encodeProfile;
-            event.frameCaptureWidth = ratios[encodeProfile];
+            event.frameCaptureHeight = isPortrait ? landscapeWidths[encodeProfile] : encodeProfile;
+            event.frameCaptureWidth = isPortrait ? encodeProfile : landscapeWidths[encodeProfile];
         }
 
         // Update:: added support to pass in a custom encoding Template instead of using the
@@ -80,8 +107,13 @@ exports.handler = async (event) => {
                 '1080': event.jobTemplate_1080p,
                 '720': event.jobTemplate_720p
             };
+            const portraitJobTemplates = {
+                '2160': event.jobTemplate_2160p_portrait,
+                '1080': event.jobTemplate_1080p_portrait,
+                '720': event.jobTemplate_720p_portrait
+            };
 
-            event.jobTemplate = jobTemplates[encodeProfile];
+            event.jobTemplate = isPortrait ? portraitJobTemplates[encodeProfile] : jobTemplates[encodeProfile];
             console.log(`Chosen template:: ${event.jobTemplate}`);
 
             event.isCustomTemplate = false;

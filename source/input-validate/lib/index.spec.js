@@ -25,10 +25,14 @@ describe('#INPUT VALIDATE::', () => {
     process.env.ArchiveSource = 'true';
     process.env.Source = 'source_bucket';
     process.env.EnableMediaPackage = 'true';
-    process.env.InputRotate = 'DEGREE_0';
+    process.env.InputRotate = 'AUTO';
     process.env.AcceleratedTranscoding = 'DISABLED'
     process.env.EnableSns = 'true';
     process.env.EnableSqs = 'true';
+    process.env.EnableVerticalVideo = 'true';
+    process.env.MediaConvert_Template_2160p_Portrait = 'portrait-template-2160p';
+    process.env.MediaConvert_Template_1080p_Portrait = 'portrait-template-1080p';
+    process.env.MediaConvert_Template_720p_Portrait = 'portrait-template-720p';
 
     const _video = {
         workflowTrigger: 'Video',
@@ -81,7 +85,16 @@ describe('#INPUT VALIDATE::', () => {
         expect(response.srcBucket).to.equal('other-source');
         expect(response.jobTemplate_720p).to.equal('other-template');
         expect(response.enableMediaPackage).to.be.true;
-        expect(response.inputRotate).to.equal('DEGREE_0');
+        expect(response.inputRotate).to.equal('AUTO');
+    });
+
+    it('should include vertical video configuration from env', async () => {
+        const response = await lambda.handler(_video);
+
+        expect(response.enableVerticalVideo).to.be.true;
+        expect(response.jobTemplate_2160p_portrait).to.equal('portrait-template-2160p');
+        expect(response.jobTemplate_1080p_portrait).to.equal('portrait-template-1080p');
+        expect(response.jobTemplate_720p_portrait).to.equal('portrait-template-720p');
     });
 
     it('should always use MediaPackage env variable', async () => {
@@ -96,6 +109,20 @@ describe('#INPUT VALIDATE::', () => {
 
         const response = await lambda.handler(_json);
         expect(response.enableMediaPackage).to.be.true;
+    });
+
+    it('should always use vertical video env variable', async () => {
+        const metadata = {
+            "Body": {
+                transformToString: () => ('{"srcVideo": "video_from_json.mp4", "enableVerticalVideo": false}')
+            }
+        };
+
+        s3ClientMock.on(GetObjectCommand).resolves(metadata);
+        s3ClientMock.on(HeadObjectCommand).resolves();
+
+        const response = await lambda.handler(_json);
+        expect(response.enableVerticalVideo).to.be.true;
     });
 
     it('should correctly handle metadata in PascalCase', async () => {

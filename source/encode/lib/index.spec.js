@@ -88,6 +88,21 @@ describe('#ENCODE::', () => {
         expect(response.encodingJob.Settings.OutputGroups[1].CustomName).to.equal('Frame Capture');
     });
 
+    it('should use normalized frame capture dimensions', async () => {
+        mediaConvertClientMock.on(GetJobTemplateCommand).resolves(tmpl);
+        mediaConvertClientMock.on(CreateJobCommand).resolves(data);
+
+        const response = await lambda.handler({
+            ..._withframe,
+            frameCaptureHeight: 1920,
+            frameCaptureWidth: 1080
+        });
+
+        const frameCaptureOutput = response.encodingJob.Settings.OutputGroups[1].Outputs[0];
+        expect(frameCaptureOutput.VideoDescription.Height).to.equal(1920);
+        expect(frameCaptureOutput.VideoDescription.Width).to.equal(1080);
+    });
+
     it('should apply custom settings when template is custom', async () => {
         const event = {
             guid: '12345678',

@@ -158,6 +158,16 @@ const mediaPackageTemplatesNoPreset = [
     }
 ];
 
+const portraitQvbrTemplatesNoPreset = qvbrTemplatesNoPreset.map(template => ({
+    ...template,
+    name: template.name.replace(/16x9/g, '9x16')
+}));
+
+const portraitMediaPackageTemplatesNoPreset = mediaPackageTemplatesNoPreset.map(template => ({
+    ...template,
+    name: template.name.replace(/16x9/g, '9x16')
+}));
+
 // Get the Account regional MediaConvert endpoint for making API calls
 const GetEndpoints = async () => {
     const mediaconvert = new MediaConvert({customUserAgent: process.env.SOLUTION_IDENTIFIER});
@@ -168,16 +178,59 @@ const GetEndpoints = async () => {
     };
 };
 
-const _createTemplates = async (instance, templates, stackName) => {
+const _getPortraitName = (value) => {
+    return value
+        .replace(/16x9/g, '9x16')
+        .replace(/(\d+)x(\d+)p/g, (_, width, height) => `${height}x${width}p`);
+};
+
+const _getPortraitTemplate = (params) => {
+    params.Name = _getPortraitName(params.Name);
+
+    params.Settings.OutputGroups.forEach(group => {
+        group.Outputs.forEach(output => {
+            output.NameModifier = _getPortraitName(output.NameModifier);
+
+            const width = output.VideoDescription.Width;
+            output.VideoDescription.Width = output.VideoDescription.Height;
+            output.VideoDescription.Height = width;
+        });
+    });
+
+    return params;
+};
+
+const _createTemplates = async (instance, templates, stackName, templateMapper = (params) => params) => {
     for (let tmpl of templates) {
         // Load template and set unique template name
-        let params = JSON.parse(fs.readFileSync(tmpl.file, 'utf8'));
+        let params = templateMapper(JSON.parse(fs.readFileSync(tmpl.file, 'utf8')));
         params.Name = stackName + params.Name;
         params.Tags = {'SolutionId': 'SO0021'};
 
         await instance.createJobTemplate(params);
         console.log(`template created:: ${params.Name}`);
     }
+};
+
+const _listJobTemplates = async (instance) => {
+    let nextToken;
+    let jobTemplates = [];
+
+    do {
+        const params = {
+            Category: CATEGORY,
+            MaxResults: 100
+        };
+        if (nextToken) {
+            params.NextToken = nextToken;
+        }
+
+        const data = await instance.listJobTemplates(params);
+        jobTemplates = jobTemplates.concat(data.JobTemplates || []);
+        nextToken = data.NextToken;
+    } while (nextToken);
+
+    return jobTemplates;
 };
 
 const Create = async (config) => {
@@ -189,6 +242,10 @@ const Create = async (config) => {
 
     await _createTemplates(mediaconvert, mediaPackageTemplatesNoPreset, config.StackName);
     await _createTemplates(mediaconvert, qvbrTemplatesNoPreset, config.StackName);
+    if (config.EnableVerticalVideo === 'true') {
+        await _createTemplates(mediaconvert, portraitMediaPackageTemplatesNoPreset, config.StackName, _getPortraitTemplate);
+        await _createTemplates(mediaconvert, portraitQvbrTemplatesNoPreset, config.StackName, _getPortraitTemplate);
+    }
 
     return 'success';
 };
@@ -201,12 +258,20 @@ const Update = async (config) => {
     });
 
     let templatesNoPreset = 'false';
-    let data = await mediaconvert.listJobTemplates({ Category: CATEGORY, MaxResults: 100 });
+    let qvbrPortraitTemplatesNoPreset = 'false';
+    let mediaPackagePortraitTemplatesNoPreset = 'false';
+    const jobTemplates = await _listJobTemplates(mediaconvert);
 
     // Check if the current templates are MediaPackage are from 5.2.0 (no presets) or not.
-    data.JobTemplates.forEach(template => {
+    jobTemplates.forEach(template => {
         if (template.Name.includes(config.StackName) && template.Name.includes("_no_preset")) {
             templatesNoPreset = 'true';
+        }
+        if (template.Name.includes(config.StackName) && template.Name.includes("_9x16_qvbr_no_preset")) {
+            qvbrPortraitTemplatesNoPreset = 'true';
+        }
+        if (template.Name.includes(config.StackName) && template.Name.includes("_9x16_mvod_no_preset")) {
+            mediaPackagePortraitTemplatesNoPreset = 'true';
         }
     });
     // if there are no templates with '_no_preset', then this update is from an older version of solution
@@ -215,6 +280,17 @@ const Update = async (config) => {
         console.log("Creating templates with no presets")
         await _createTemplates(mediaconvert, qvbrTemplatesNoPreset, config.StackName);
         await _createTemplates(mediaconvert, mediaPackageTemplatesNoPreset, config.StackName);
+    }
+    if (config.EnableVerticalVideo === 'true') {
+        if (qvbrPortraitTemplatesNoPreset == 'false') {
+            await _createTemplates(mediaconvert, portraitQvbrTemplatesNoPreset, config.StackName, _getPortraitTemplate);
+        }
+        if (mediaPackagePortraitTemplatesNoPreset == 'false') {
+            await _createTemplates(mediaconvert, portraitMediaPackageTemplatesNoPreset, config.StackName, _getPortraitTemplate);
+        }
+    } else {
+        await _deleteTemplates(mediaconvert, portraitMediaPackageTemplatesNoPreset, config.StackName, true);
+        await _deleteTemplates(mediaconvert, portraitQvbrTemplatesNoPreset, config.StackName, true);
     }
 
     return 'success';
@@ -229,12 +305,20 @@ const _deletePresets = async (instance, presets, stackName) => {
     }
 };
 
-const _deleteTemplates = async (instance, templates, stackName) => {
+const _deleteTemplates = async (instance, templates, stackName, ignoreMissing = false) => {
     for (let tmpl of templates) {
         let name = stackName + tmpl.name;
 
-        await instance.deleteJobTemplate({ Name: name });
-        console.log(`template deleted:: ${name}`);
+        try {
+            await instance.deleteJobTemplate({ Name: name });
+            console.log(`template deleted:: ${name}`);
+        } catch (err) {
+            if (ignoreMissing && err.name === 'ResourceNotFoundException') {
+                console.log(`template not found:: ${name}`);
+            } else {
+                throw err;
+            }
+        }
     }
 };
 
@@ -248,6 +332,8 @@ const Delete = async (config) => {
     try {
         await _deleteTemplates(mediaconvert, mediaPackageTemplatesNoPreset, config.StackName);
         await _deleteTemplates(mediaconvert, qvbrTemplatesNoPreset, config.StackName);
+        await _deleteTemplates(mediaconvert, portraitMediaPackageTemplatesNoPreset, config.StackName, true);
+        await _deleteTemplates(mediaconvert, portraitQvbrTemplatesNoPreset, config.StackName, true);
 
         // if this Delete is happening after an update to an older version
         // then we also need to delete templates and presets from the older deployment 

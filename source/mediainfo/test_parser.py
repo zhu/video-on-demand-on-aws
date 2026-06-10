@@ -80,6 +80,33 @@ class TestParser(unittest.TestCase):
 
         self.assertEqual(function.parse_video_attributes(track), expected)
 
+    def test_parse_video_attributes_with_rotation(self):
+        track = {
+            'Format': 'AVC',
+            'Width': '1920',
+            'Height': '1080',
+            'Rotation': '90.000',
+            'ColorSpace': 'YUV',
+            'ChromaSubsampling': '4:2:0'
+        }
+
+        response = function.parse_video_attributes(track)
+
+        self.assertEqual(response['rotation'], 90.0)
+
+    def test_parse_video_attributes_without_rotation(self):
+        track = {
+            'Format': 'AVC',
+            'Width': '1920',
+            'Height': '1080',
+            'ColorSpace': 'YUV',
+            'ChromaSubsampling': '4:2:0'
+        }
+
+        response = function.parse_video_attributes(track)
+
+        self.assertNotIn('rotation', response)
+
     def test_parse_audio_attributes(self):
         track = {
             'Format': 'AAC',

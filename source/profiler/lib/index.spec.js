@@ -38,6 +38,10 @@ describe('#PROFILER::', () => {
             jobTemplate_2160p: 'tmpl1',
             jobTemplate_1080p: 'tmpl2',
             jobTemplate_720p: 'tmpl3',
+            jobTemplate_2160p_portrait: 'portrait-tmpl1',
+            jobTemplate_1080p_portrait: 'portrait-tmpl2',
+            jobTemplate_720p_portrait: 'portrait-tmpl3',
+            enableVerticalVideo: true,
             frameCapture: true
         }
     };
@@ -49,7 +53,7 @@ describe('#PROFILER::', () => {
     it('should return "SUCCESS" on profile set', async () => {
         dynamoDBDocumentClientMock.on(GetCommand).resolves(data);
 
-        const response = await lambda.handler(_event);
+        const response = await lambda.handler({..._event});
         expect(response.jobTemplate).to.equal('tmpl3');
         expect(response.frameCaptureHeight).to.equal(720);
         expect(response.frameCaptureWidth).to.equal(1280);
@@ -59,11 +63,60 @@ describe('#PROFILER::', () => {
     it('should return "SUCCESS" using a custom template', async () => {
         dynamoDBDocumentClientMock.on(GetCommand).resolves(data);
 
-        const response = await lambda.handler(_tmpl_event);
+        const response = await lambda.handler({..._tmpl_event});
         expect(response.jobTemplate).to.equal('customTemplate');
         expect(response.frameCaptureHeight).to.equal(720);
         expect(response.frameCaptureWidth).to.equal(1280);
         expect(response.isCustomTemplate).to.be.true;
+    });
+
+    it('should select a portrait template for a physical portrait video', async () => {
+        dynamoDBDocumentClientMock.on(GetCommand).resolves({
+            Item: {
+                ...data.Item,
+                srcMediainfo: '{ "video": [{ "height": 1920, "width": 1080 }] }'
+            }
+        });
+
+        const response = await lambda.handler({..._event});
+
+        expect(response.encodingProfile).to.equal(1080);
+        expect(response.jobTemplate).to.equal('portrait-tmpl2');
+        expect(response.frameCaptureHeight).to.equal(1920);
+        expect(response.frameCaptureWidth).to.equal(1080);
+    });
+
+    it('should select a portrait template for a rotation-based portrait video', async () => {
+        dynamoDBDocumentClientMock.on(GetCommand).resolves({
+            Item: {
+                ...data.Item,
+                srcMediainfo: '{ "video": [{ "height": 1080, "width": 1920, "rotation": 90 }] }'
+            }
+        });
+
+        const response = await lambda.handler({..._event});
+
+        expect(response.encodingProfile).to.equal(1080);
+        expect(response.jobTemplate).to.equal('portrait-tmpl2');
+        expect(response.frameCaptureHeight).to.equal(1920);
+        expect(response.frameCaptureWidth).to.equal(1080);
+    });
+
+    it('should keep landscape templates when portrait support is disabled', async () => {
+        dynamoDBDocumentClientMock.on(GetCommand).resolves({
+            Item: {
+                ...data.Item,
+                enableVerticalVideo: false,
+                srcMediainfo: '{ "video": [{ "height": 1920, "width": 1080 }] }'
+            }
+        });
+
+        const response = await lambda.handler({..._event});
+
+        expect(response.encodingProfile).to.equal(2160);
+        expect(response.jobTemplate).to.equal('tmpl1');
+        expect(response.frameCaptureHeight).to.equal(2160);
+        expect(response.frameCaptureWidth).to.equal(3840);
     });
 
     it('should return "DB ERROR" when db get fails', async () => {

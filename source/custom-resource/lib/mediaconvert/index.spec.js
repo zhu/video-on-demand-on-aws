@@ -37,7 +37,13 @@ const data = {
 const _config = {
     StackName: 'test',
     EndPoint: 'https://test.com',
-    EnableMediaPackage: 'false'
+    EnableMediaPackage: 'false',
+    EnableVerticalVideo: 'false'
+};
+
+const _portrait_config = {
+    ..._config,
+    EnableVerticalVideo: 'true'
 };
 
 const update_data = {
@@ -47,6 +53,14 @@ const update_data = {
 const update_data_no_preset = {
     JobTemplates: [{ Name: 'test_Ott_720p_Avc_Aac_16x9_qvbr_no_preset' }]
 }
+
+const update_data_portrait = {
+    JobTemplates: [
+        { Name: 'test_Ott_720p_Avc_Aac_16x9_qvbr_no_preset' },
+        { Name: 'test_Ott_720p_Avc_Aac_9x16_qvbr_no_preset' },
+        { Name: 'test_Ott_720p_Avc_Aac_9x16_mvod_no_preset' }
+    ]
+};
 
 describe('#MEDIACONVERT::', () => {
     const mediaConvertClientMock = mockClient(MediaConvertClient);
@@ -66,6 +80,38 @@ describe('#MEDIACONVERT::', () => {
             await lambda.createTemplates(_config).catch(err => {
                 expect(err.toString()).to.equal('Error: [Error: ERROR]');
             });
+        });
+
+        it('should create portrait templates with swapped output dimensions when enabled', async () => {
+            const createdTemplates = [];
+            mediaConvertClientMock.on(CreateJobTemplateCommand).callsFake((params) => {
+                createdTemplates.push(params);
+
+                return Promise.resolve(data);
+            });
+
+            await lambda.createTemplates(_portrait_config);
+
+            const portraitTemplate = createdTemplates.find((template) => template.Name.endsWith('_Ott_720p_Avc_Aac_9x16_qvbr_no_preset'));
+            expect(portraitTemplate).not.to.be.undefined;
+            expect(portraitTemplate.Name).to.equal('test_Ott_720p_Avc_Aac_9x16_qvbr_no_preset');
+            expect(portraitTemplate.Settings.OutputGroups[0].Outputs[0].NameModifier).to.contain('9x16');
+            expect(portraitTemplate.Settings.OutputGroups[0].Outputs[0].NameModifier).to.contain('270x480p');
+            expect(portraitTemplate.Settings.OutputGroups[0].Outputs[0].VideoDescription.Width).to.equal(270);
+            expect(portraitTemplate.Settings.OutputGroups[0].Outputs[0].VideoDescription.Height).to.equal(480);
+        });
+
+        it('should not create portrait templates when disabled', async () => {
+            const createdNames = [];
+            mediaConvertClientMock.on(CreateJobTemplateCommand).callsFake((params) => {
+                createdNames.push(params.Name);
+
+                return Promise.resolve(data);
+            });
+
+            await lambda.createTemplates(_config);
+
+            createdNames.forEach((name) => expect(name).not.to.contain('9x16'));
         });
     });
 
@@ -101,7 +147,7 @@ describe('#MEDIACONVERT::', () => {
             let toBeCreated = [];
 
             mediaConvertClientMock.on(ListJobTemplatesCommand).resolves(update_data);
-            mediaConvertClientMock.on(CreateJobTemplateCommand, (params) => {
+            mediaConvertClientMock.on(CreateJobTemplateCommand).callsFake((params) => {
                 wasCreateTemplateInvoked = true;
                 toBeCreated.push(params.Name);
 
@@ -119,7 +165,7 @@ describe('#MEDIACONVERT::', () => {
             let toBeCreated = [];
 
             mediaConvertClientMock.on(ListJobTemplatesCommand).resolves(update_data_no_preset);
-            mediaConvertClientMock.on(CreateJobTemplateCommand, (params) => {
+            mediaConvertClientMock.on(CreateJobTemplateCommand).callsFake((params) => {
                 wasCreateTemplateInvoked = false;
                 toBeCreated.push(params.Name);
 
@@ -138,12 +184,99 @@ describe('#MEDIACONVERT::', () => {
                 expect(err.toString()).to.equal('Error: [Error: ERROR]');
             });
         });
+
+        it('should create missing portrait templates on update when enabled', async () => {
+            const createdNames = [];
+            mediaConvertClientMock.on(ListJobTemplatesCommand).resolves(update_data_no_preset);
+            mediaConvertClientMock.on(CreateJobTemplateCommand).callsFake((params) => {
+                createdNames.push(params.Name);
+
+                return Promise.resolve(data);
+            });
+
+            await lambda.updateTemplates(_portrait_config);
+
+            expect(createdNames).to.include('test_Ott_720p_Avc_Aac_9x16_qvbr_no_preset');
+            expect(createdNames).to.include('test_Ott_720p_Avc_Aac_9x16_mvod_no_preset');
+        });
+
+        it('should not create portrait templates when they exist on later pages', async () => {
+            const createdNames = [];
+            let listJobTemplatesCalls = 0;
+            mediaConvertClientMock.on(ListJobTemplatesCommand).callsFake(() => {
+                listJobTemplatesCalls += 1;
+
+                if (listJobTemplatesCalls === 1) {
+                    return Promise.resolve({
+                        JobTemplates: [{ Name: 'other-stack-template' }],
+                        NextToken: 'next-page'
+                    });
+                }
+
+                return Promise.resolve(update_data_portrait);
+            });
+            mediaConvertClientMock.on(CreateJobTemplateCommand, (params) => {
+                createdNames.push(params.Name);
+
+                return Promise.resolve(data);
+            });
+
+            await lambda.updateTemplates(_portrait_config);
+
+            expect(listJobTemplatesCalls).to.equal(2);
+            expect(createdNames).not.to.include('test_Ott_720p_Avc_Aac_9x16_qvbr_no_preset');
+            expect(createdNames).not.to.include('test_Ott_720p_Avc_Aac_9x16_mvod_no_preset');
+        });
+
+        it('should delete portrait templates on update when disabled', async () => {
+            const deletedNames = [];
+            mediaConvertClientMock.on(ListJobTemplatesCommand).resolves(update_data_portrait);
+            mediaConvertClientMock.on(DeleteJobTemplateCommand).callsFake((params) => {
+                deletedNames.push(params.Name);
+
+                return Promise.resolve();
+            });
+
+            await lambda.updateTemplates(_config);
+
+            expect(deletedNames).to.include('test_Ott_720p_Avc_Aac_9x16_qvbr_no_preset');
+            expect(deletedNames).to.include('test_Ott_720p_Avc_Aac_9x16_mvod_no_preset');
+        });
     });
 
     describe('Delete', () => {
         it('should return "SUCCESS" on delete templates', async () => {
             mediaConvertClientMock.on(DeletePresetCommand).resolves();
             mediaConvertClientMock.on(DeleteJobTemplateCommand).resolves();
+
+            const response = await lambda.deleteTemplates(_config);
+            expect(response).to.equal('success');
+        });
+
+        it('should delete portrait templates even when currently disabled', async () => {
+            const deletedNames = [];
+            mediaConvertClientMock.on(DeletePresetCommand).resolves();
+            mediaConvertClientMock.on(DeleteJobTemplateCommand).callsFake((params) => {
+                deletedNames.push(params.Name);
+
+                return Promise.resolve();
+            });
+
+            await lambda.deleteTemplates(_config);
+
+            expect(deletedNames).to.include('test_Ott_720p_Avc_Aac_9x16_qvbr_no_preset');
+            expect(deletedNames).to.include('test_Ott_720p_Avc_Aac_9x16_mvod_no_preset');
+        });
+
+        it('should ignore missing portrait templates on delete', async () => {
+            mediaConvertClientMock.on(DeletePresetCommand).resolves();
+            mediaConvertClientMock.on(DeleteJobTemplateCommand).callsFake((params) => {
+                if (params.Name.includes('9x16')) {
+                    return Promise.reject(Object.assign(new Error('not found'), { name: 'ResourceNotFoundException' }));
+                }
+
+                return Promise.resolve();
+            });
 
             const response = await lambda.deleteTemplates(_config);
             expect(response).to.equal('success');

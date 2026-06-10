@@ -37,6 +37,10 @@ exports.handler = async (event) => {
             jobTemplate_2160p: process.env.MediaConvert_Template_2160p,
             jobTemplate_1080p: process.env.MediaConvert_Template_1080p,
             jobTemplate_720p: process.env.MediaConvert_Template_720p,
+            jobTemplate_2160p_portrait: process.env.MediaConvert_Template_2160p_Portrait,
+            jobTemplate_1080p_portrait: process.env.MediaConvert_Template_1080p_Portrait,
+            jobTemplate_720p_portrait: process.env.MediaConvert_Template_720p_Portrait,
+            enableVerticalVideo: JSON.parse(process.env.EnableVerticalVideo),
             inputRotate: process.env.InputRotate,
             acceleratedTranscoding: process.env.AcceleratedTranscoding,
             enableSns:JSON.parse(process.env.EnableSns),
@@ -81,6 +85,8 @@ exports.handler = async (event) => {
 
         // The MediaPackage setting is configured at the stack level, and it cannot be updated via metadata.
         data['enableMediaPackage'] = JSON.parse(process.env.EnableMediaPackage);
+        // The vertical video setting controls stack-managed MediaConvert templates.
+        data['enableVerticalVideo'] = JSON.parse(process.env.EnableVerticalVideo);
     } catch (err) {
         await error.handler(event, err);
         throw err;

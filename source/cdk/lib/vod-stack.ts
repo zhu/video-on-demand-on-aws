@@ -72,6 +72,12 @@ export class VideoOnDemand extends cdk.Stack {
       default: 'No',
       allowedValues: ['Yes', 'No']
     });
+    const enableVerticalVideo = new cdk.CfnParameter(this, 'EnableVerticalVideo', {
+      type: 'String',
+      description: 'If enabled, portrait videos are auto-rotated and processed with portrait MediaConvert templates',
+      default: 'No',
+      allowedValues: ['Yes', 'No']
+    });
     const enableSns = new cdk.CfnParameter(this, 'EnableSns', {
       type: 'String',
       description: 'Enable Ingest and Publish email notifications, error messages are not affected by this parameter.',
@@ -110,6 +116,7 @@ export class VideoOnDemand extends cdk.Stack {
             Label: { default: 'AWS Elemental MediaConvert' },
             Parameters: [
               frameCapture.logicalId,
+              enableVerticalVideo.logicalId,
               acceleratedTranscoding.logicalId
             ]
           },
@@ -133,6 +140,9 @@ export class VideoOnDemand extends cdk.Stack {
           },
           EnableMediaPackage: {
             default: 'Enable MediaPackage'
+          },
+          EnableVerticalVideo: {
+            default: 'Enable Vertical Video'
           },
           AcceleratedTranscoding: {
             default: 'Accelerated Transcoding'
@@ -164,6 +174,9 @@ export class VideoOnDemand extends cdk.Stack {
     });
     const conditionFrameCapture = new cdk.CfnCondition(this, 'FrameCaptureCondition', {
       expression: cdk.Fn.conditionEquals(frameCapture.valueAsString, 'Yes')
+    });
+    const conditionEnableVerticalVideo = new cdk.CfnCondition(this, 'EnableVerticalVideoCondition', {
+      expression: cdk.Fn.conditionEquals(enableVerticalVideo.valueAsString, 'Yes')
     });
     const conditionEnableSns = new cdk.CfnCondition(this, 'EnableSnsCondition', {
       expression: cdk.Fn.conditionEquals(enableSns.valueAsString, 'Yes')
@@ -565,6 +578,7 @@ export class VideoOnDemand extends cdk.Stack {
         StackName: cdk.Aws.STACK_NAME,
         EndPoint: mediaConvertEndpoint.getAtt('EndpointUrl'),
         EnableMediaPackage: cdk.Fn.conditionIf(conditionEnableMediaPackage.logicalId, 'true', 'false'),
+        EnableVerticalVideo: cdk.Fn.conditionIf(conditionEnableVerticalVideo.logicalId, 'true', 'false'),
         EnableNewTemplates: true
       }
     });
@@ -972,9 +986,25 @@ export class VideoOnDemand extends cdk.Stack {
           `${cdk.Aws.STACK_NAME}_Ott_720p_Avc_Aac_16x9_mvod_no_preset`,
           `${cdk.Aws.STACK_NAME}_Ott_720p_Avc_Aac_16x9_qvbr_no_preset`
         )}`,
+        MediaConvert_Template_2160p_Portrait: `${cdk.Fn.conditionIf(
+          conditionEnableMediaPackage.logicalId,
+          `${cdk.Aws.STACK_NAME}_Ott_2160p_Avc_Aac_9x16_mvod_no_preset`,
+          `${cdk.Aws.STACK_NAME}_Ott_2160p_Avc_Aac_9x16_qvbr_no_preset`
+        )}`,
+        MediaConvert_Template_1080p_Portrait: `${cdk.Fn.conditionIf(
+          conditionEnableMediaPackage.logicalId,
+          `${cdk.Aws.STACK_NAME}_Ott_1080p_Avc_Aac_9x16_mvod_no_preset`,
+          `${cdk.Aws.STACK_NAME}_Ott_1080p_Avc_Aac_9x16_qvbr_no_preset`
+        )}`,
+        MediaConvert_Template_720p_Portrait: `${cdk.Fn.conditionIf(
+          conditionEnableMediaPackage.logicalId,
+          `${cdk.Aws.STACK_NAME}_Ott_720p_Avc_Aac_9x16_mvod_no_preset`,
+          `${cdk.Aws.STACK_NAME}_Ott_720p_Avc_Aac_9x16_qvbr_no_preset`
+        )}`,
         CloudFront: distribution.cloudFrontWebDistribution.domainName,
         EnableMediaPackage: `${cdk.Fn.conditionIf(conditionEnableMediaPackage.logicalId, 'true', 'false')}`,
-        InputRotate: 'DEGREE_0',
+        EnableVerticalVideo: `${cdk.Fn.conditionIf(conditionEnableVerticalVideo.logicalId, 'true', 'false')}`,
+        InputRotate: `${cdk.Fn.conditionIf(conditionEnableVerticalVideo.logicalId, 'AUTO', 'DEGREE_0')}`,
         EnableSns: `${cdk.Fn.conditionIf(conditionEnableSns.logicalId, 'true', 'false')}`,
         EnableSqs: `${cdk.Fn.conditionIf(conditionEnableSqs.logicalId, 'true', 'false')}`,
         AcceleratedTranscoding: acceleratedTranscoding.valueAsString
@@ -2327,6 +2357,7 @@ export class VideoOnDemand extends cdk.Stack {
         Glacier: glacier.valueAsString,
         FrameCapture: frameCapture.valueAsString,
         EnableMediaPackage: enableMediaPackage.valueAsString,
+        EnableVerticalVideo: enableVerticalVideo.valueAsString,
         SendAnonymizedMetric: cdk.Fn.findInMap('AnonymizedData', 'SendAnonymizedData', 'Data')
       }
     });
