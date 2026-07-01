@@ -219,7 +219,7 @@ const _listJobTemplates = async (instance) => {
     do {
         const params = {
             Category: CATEGORY,
-            MaxResults: 100
+            MaxResults: 20
         };
         if (nextToken) {
             params.NextToken = nextToken;

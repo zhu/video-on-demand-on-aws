@@ -206,8 +206,10 @@ describe('#MEDIACONVERT::', () => {
 
         it('should not create portrait templates when they exist on later pages', async () => {
             const createdNames = [];
+            const listJobTemplatesRequests = [];
             let listJobTemplatesCalls = 0;
-            mediaConvertClientMock.on(ListJobTemplatesCommand).callsFake(() => {
+            mediaConvertClientMock.on(ListJobTemplatesCommand).callsFake((params) => {
+                listJobTemplatesRequests.push(params);
                 listJobTemplatesCalls += 1;
 
                 if (listJobTemplatesCalls === 1) {
@@ -219,7 +221,7 @@ describe('#MEDIACONVERT::', () => {
 
                 return Promise.resolve(update_data_portrait);
             });
-            mediaConvertClientMock.on(CreateJobTemplateCommand, (params) => {
+            mediaConvertClientMock.on(CreateJobTemplateCommand).callsFake((params) => {
                 createdNames.push(params.Name);
 
                 return Promise.resolve(data);
@@ -228,6 +230,16 @@ describe('#MEDIACONVERT::', () => {
             await lambda.updateTemplates(_portrait_config);
 
             expect(listJobTemplatesCalls).to.equal(2);
+            expect(listJobTemplatesRequests[0]).to.include({
+                Category: 'VOD',
+                MaxResults: 20
+            });
+            expect(listJobTemplatesRequests[0]).not.to.have.property('NextToken');
+            expect(listJobTemplatesRequests[1]).to.include({
+                Category: 'VOD',
+                MaxResults: 20,
+                NextToken: 'next-page'
+            });
             expect(createdNames).not.to.include('test_Ott_720p_Avc_Aac_9x16_qvbr_no_preset');
             expect(createdNames).not.to.include('test_Ott_720p_Avc_Aac_9x16_mvod_no_preset');
         });
